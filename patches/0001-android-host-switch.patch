@@ -1,0 +1,379 @@
+diff --git a/android/host/network.c b/android/host/network.c
+index 53e704d..0bad53c 100644
+--- a/android/host/network.c
++++ b/android/host/network.c
+@@ -190,17 +190,23 @@ static uint32_t address_from_text(uint32_t text)
+     socket_error = WSA_EFAULT; return UINT32_MAX;
+ }
+ 
+-/* Windows and Linux lay sockaddr_in out alike: family (2 on both), port and
+- * address in network order, eight zeros. */
++/* The Windows guest's sockaddr_in is 16 bytes with sin_family at offset 0.
++ * libnx/newlib uses the BSD layout (sin_len at 0, sin_family at 1), so a
++ * memcpy would put the family in the wrong byte and every bind/connect/sendto
++ * would be rejected as "not AF_INET".  Convert field by field. */
+ static int sockaddr_from_guest(uint32_t name, uint32_t length, struct sockaddr_in *out)
+ {
+-    if (!name || (int32_t)length < (int32_t)sizeof *out || !void_vm_readable(name, sizeof *out)) {
++    if (!name || (int32_t)length < 16 || !void_vm_readable(name, 16)) {
+         socket_error = WSA_EFAULT;
+         return 0;
+     }
+-    memcpy(out, GPTR(name), sizeof *out);
+-    if (out->sin_family != AF_INET) { socket_error = WSA_EAFNOSUPPORT; return 0; }
+-    memset(out->sin_zero, 0, sizeof out->sin_zero);
++    uint16_t family = MEM16(name);
++    if (family != AF_INET) { socket_error = WSA_EAFNOSUPPORT; return 0; }
++    memset(out, 0, sizeof *out);
++    out->sin_len = (uint8_t)sizeof *out;
++    out->sin_family = AF_INET;
++    out->sin_port = (uint16_t)MEM16(name + 2);
++    out->sin_addr.s_addr = MEM32(name + 4);
+     return 1;
+ }
+ 
+@@ -208,8 +214,13 @@ static void sockaddr_to_guest(const struct sockaddr_in *in, uint32_t name, uint3
+ {
+     if (!name || !length || !void_vm_writable(length, 4)) return;
+     uint32_t room = MEM32(length);
+-    if ((int32_t)room >= (int32_t)sizeof *in && void_vm_writable(name, sizeof *in)) memcpy(GPTR(name), in, sizeof *in);
+-    MEM32(length) = sizeof *in;
++    if ((int32_t)room >= 16 && void_vm_writable(name, 16)) {
++        MEM16(name) = (uint16_t)AF_INET;          /* Windows: 16-bit sin_family at offset 0 */
++        MEM16(name + 2) = in->sin_port;
++        MEM32(name + 4) = in->sin_addr.s_addr;
++        memset(GPTR(name + 8), 0, 8);
++    }
++    MEM32(length) = 16;
+ }
+ 
+ /* The device's IPv4 interfaces: address, netmask, flags. */
+@@ -512,11 +523,16 @@ static uint32_t do_select(uint32_t sets_in[3], uint32_t timeout)
+         if (!ms && usec > 0) ms = 1;
+     }
+     if (!nfds) return fail(WSA_EINVAL);              /* WinSock refuses an empty select */
++    static unsigned select_calls;
++    int select_log = select_calls < 40 || (select_calls % 200u) == 0;
++    if (select_log) VLOG("[network] select nfds=%d timeout=%d", nfds, ms);
++    ++select_calls;
+     int ready;
+     if (ms) void_blocking_begin();
+     do ready = poll(fds, (nfds_t)nfds, ms);
+     while (ready < 0 && errno == EINTR);
+     if (ms) void_blocking_end();
++    if (select_log) VLOG("[network] select -> %d", ready);
+     if (ready < 0) return fail_errno();
+     /* A pending connect ends writable on success, as an exception on failure.
+        Reading SO_ERROR clears it: the slot keeps it for the caller's getsockopt. */
+@@ -724,6 +740,7 @@ static uint32_t do_close(uint32_t s)
+     if (slot >= 0) sockets[slot].used = 0;
+     pthread_mutex_unlock(&net_lock);
+     if (fd < 0) return fail(WSA_ENOTSOCK);
++    VLOG("[network] close %X", s);
+     close(fd);
+     socket_error = 0;
+     return 0;
+@@ -734,8 +751,20 @@ static uint32_t do_bind(uint32_t s, uint32_t name, uint32_t length)
+     int fd = socket_fd(s, NULL);
+     if (fd < 0) return UINT32_MAX;
+     struct sockaddr_in in;
+-    if (!sockaddr_from_guest(name, length, &in)) return UINT32_MAX;
+-    if (bind(fd, (struct sockaddr *)&in, sizeof in)) return fail_errno();
++    if (!sockaddr_from_guest(name, length, &in)) {
++        uint16_t family = (name && void_vm_readable(name, 2)) ? MEM16(name) : 0xFFFFu;
++        uint16_t port = (name && void_vm_readable(name, 4)) ? MEM16(name + 2) : 0;
++        uint32_t addr = (name && void_vm_readable(name, 8)) ? MEM32(name + 4) : 0;
++        VLOG("[network] bind %X: rejected sockaddr=%08X len=%u family=%u port=%u addr=%08X",
++             s, name, length, family, port, addr);
++        return UINT32_MAX;
++    }
++    if (bind(fd, (struct sockaddr *)&in, sizeof in)) {
++        int err = errno;
++        VLOG("[network] bind %X to %s:%u FAILED: %s", s, inet_ntoa(in.sin_addr), ntohs(in.sin_port), strerror(err));
++        errno = err;
++        return fail_errno();
++    }
+     void_log("[network] bind %X to %s:%u", s, inet_ntoa(in.sin_addr), ntohs(in.sin_port));
+     socket_error = 0;
+     return 0;
+@@ -923,10 +952,16 @@ static void trace_packet(int slot, uint32_t s, const char *what, const struct so
+ static uint32_t do_send(uint32_t s, uint32_t buffer, uint32_t size, uint32_t flags, uint32_t to, uint32_t tolen)
+ {
+     int slot, fd = socket_fd(s, &slot);
+-    if (fd < 0) return UINT32_MAX;
+-    if (size && !void_vm_readable(buffer, size)) return fail(WSA_EFAULT);
++    if (fd < 0) { VLOG("[network] send %X: invalid socket", s); return UINT32_MAX; }
++    if (size && !void_vm_readable(buffer, size)) {
++        VLOG("[network] send %X: unreadable buffer %08X size %u", s, buffer, size);
++        return fail(WSA_EFAULT);
++    }
+     struct sockaddr_in in;
+-    if (to && !sockaddr_from_guest(to, tolen, &in)) return UINT32_MAX;
++    if (to && !sockaddr_from_guest(to, tolen, &in)) {
++        VLOG("[network] send %X: bad sockaddr (len=%u)", s, tolen);
++        return UINT32_MAX;
++    }
+     int blocking = is_blocking(slot);
+     ssize_t sent;
+     if (blocking) void_blocking_begin();
+diff --git a/android/host/stubs.c b/android/host/stubs.c
+index e8babdf..76defff 100644
+--- a/android/host/stubs.c
++++ b/android/host/stubs.c
+@@ -58,8 +58,8 @@ WINAPI_EXPORT(U32, IsClipboardFormatAvailable, 1) { return 0; }
+ WINAPI_EXPORT(U32, GetClipboardData, 1) { return 0; }
+ WINAPI_EXPORT(U32, SetClipboardData, 2) { return 0; }
+ 
+-/* The splash fader's timer: without WM_TIMER its loop ends on the next quit. */
+-WINAPI_EXPORT(U32, SetTimer, 4) { return 0; }
++/* SetTimer/KillTimer live in user32.c: the splash fader and the LAN screen
++ * wait for WM_TIMER, not for a NULL timer. */
+ 
+ WINAPI_EXPORT(U32, DialogBoxParamA, 5) { return 0xFFFFFFFFu; }
+ WINAPI_EXPORT(U32, EndDialog, 2) { return 1; }
+diff --git a/android/host/touch.h b/android/host/touch.h
+index a432394..c92eeca 100644
+--- a/android/host/touch.h
++++ b/android/host/touch.h
+@@ -61,6 +61,13 @@ int void_touch_text_key(uint32_t generation, uint32_t key, uint32_t count);
+ void void_touch_text_pump(void);
+ int void_touch_text_focus(uint32_t *field, int *kind, uint32_t *epoch);
+ void void_touch_text_dispatch(uint32_t field, int kind, int key, uint32_t value);
++/* Switch click/tap: remember the point and resolve its text field on the next
++ * UI pump (the guest must be entered on the game thread). */
++void void_touch_text_pick(float x, float y);
++/* Switch: show the system software keyboard for the focused field. */
++void void_switch_text_focus(int enabled, uint32_t generation);
++/* Switch: manual keyboard request (Plus button) and its game-thread pump. */
++void void_switch_keyboard_pump(void);
+ 
+ /* Camera implementation uses the engine's projection and clamped setter.
+  * kind: 0 adventure, 1 combat, 2 town. */
+diff --git a/android/host/touch_engine.c b/android/host/touch_engine.c
+index 5c08be1..9b93a13 100644
+--- a/android/host/touch_engine.c
++++ b/android/host/touch_engine.c
+@@ -683,6 +683,7 @@ static void text_choose_window(uint32_t screen, uint32_t provider, uint32_t hit)
+ {
+     int kind = 0;
+     uint32_t field = text_edit_window(hit, &kind);
++    VLOG("[ime] pick screen=%08X hit=%08X field=%08X kind=%d", screen, hit, field, kind);
+     ++text_target.epoch;
+     text_target.screen = 0;
+     if (!field) { void_touch_text_cancel(); return; }
+@@ -705,6 +706,18 @@ static void text_choose(uint32_t screen, uint32_t provider, float x, float y)
+     text_choose_window(screen, provider, ui_pick(screen, x, y));
+ }
+ 
++/* The Switch pad/touch layer clicks through input.c, outside this engine's
++ * gesture queue.  Record the point there and resolve the field here, on the
++ * game thread, where calling into the guest is legal. */
++static volatile int switch_text_pending;
++static volatile float switch_text_x, switch_text_y;
++void void_touch_text_pick(float x, float y)
++{
++    VLOG("[kbd] pick %.0f,%.0f", x, y);
++    switch_text_x = x; switch_text_y = y;
++    __atomic_store_n(&switch_text_pending, 1, __ATOMIC_RELEASE);
++}
++
+ static int choice_named(uint32_t window, const char *name);
+ static uint32_t choice_child(uint32_t parent, const char *name);
+ 
+@@ -2866,6 +2879,14 @@ void void_touch_ui_pump(void)
+ {
+     combat_pending_pump();
+     console_open_pump();
++    if (__atomic_exchange_n(&switch_text_pending, 0, __ATOMIC_ACQUIRE)) {
++        uint32_t screen = current_screen();
++        VLOG("[ime] pending screen=%08X at %.0f,%.0f", screen, switch_text_x, switch_text_y);
++        if (screen) text_choose(screen, read32(screen + 0xA0), switch_text_x, switch_text_y);
++    }
++    void_switch_keyboard_pump();
++    static unsigned pump_count;
++    if ((++pump_count % 240u) == 0) VLOG("[ime] pump %u", pump_count);
+ #ifdef VOID_ANDROID_APP
+     touch_hint_pump();
+ #endif
+diff --git a/android/host/touch_queue.c b/android/host/touch_queue.c
+index b91c25c..6d837be 100644
+--- a/android/host/touch_queue.c
++++ b/android/host/touch_queue.c
+@@ -89,7 +89,13 @@ void void_touch_enqueue(const void_touch_event *event)
+ void void_touch_pump(void)
+ {
+     uint32_t hwnd = void_window_main();
+-    if (!hwnd || void_window_thread(hwnd) != void_thread_id() || touch_pumping) return;
++    if (!hwnd || void_window_thread(hwnd) != void_thread_id() || touch_pumping) {
++        static unsigned skipped;
++        if ((++skipped % 512u) == 0)
++            VLOG("[touch] pump skip hwnd=%08X win_thread=%u self=%u pumping=%d",
++                 hwnd, hwnd ? void_window_thread(hwnd) : 0, void_thread_id(), touch_pumping);
++        return;
++    }
+     pthread_mutex_lock(&touch_lock);
+     unsigned count = touch_count;
+     uint64_t cutoff = touch_next;
+diff --git a/android/host/touch_text.c b/android/host/touch_text.c
+index 31963b0..77988c6 100644
+--- a/android/host/touch_text.c
++++ b/android/host/touch_text.c
+@@ -22,6 +22,12 @@ static int text_preview_valid;
+ #ifdef VOID_ANDROID_APP
+ void void_android_text_focus(int enabled, uint32_t generation);
+ void void_android_text_state(uint32_t generation, const uint16_t *text, uint32_t count, uint32_t caret);
++#elif defined(__SWITCH__)
++/* The Switch has no Java IME: show libnx's software keyboard for the field
++ * the touch/pointer path has just focused, then enqueue its text. */
++static void void_android_text_focus(int enabled, uint32_t generation) { void_switch_text_focus(enabled, generation); }
++static void void_android_text_state(uint32_t generation, const uint16_t *text, uint32_t count, uint32_t caret)
++{ (void)generation; (void)text; (void)count; (void)caret; }
+ #else
+ static void void_android_text_focus(int enabled, uint32_t generation) { (void)enabled; (void)generation; }
+ static void void_android_text_state(uint32_t generation, const uint16_t *text, uint32_t count, uint32_t caret)
+diff --git a/android/host/user32.c b/android/host/user32.c
+index bcf02e7..48bd46a 100644
+--- a/android/host/user32.c
++++ b/android/host/user32.c
+@@ -38,6 +38,7 @@
+ #define WM_SYSKEYUP 0x0105
+ #define WM_SYSCHAR 0x0106
+ #define WM_SYSCOMMAND 0x0112
++#define WM_TIMER 0x0113
+ 
+ /* ------------------------------------------------------------- classes */
+ typedef struct {
+@@ -187,6 +188,100 @@ static void queue_push(uint32_t thread, uint32_t hwnd, uint32_t msg, uint32_t wp
+     void_wait_broadcast();
+ }
+ 
++/* --------------------------------------------------------------- timers */
++/* SetTimer/KillTimer: the game's fade and splash loops wait for WM_TIMER
++ * (0x0113) and otherwise spin on PeekMessage forever.  One host thread posts
++ * the due messages to the owning guest thread's queue; DispatchMessage calls
++ * TIMERPROC when one was supplied.  Timers are few, so a linear table is fine. */
++#define MAX_TIMERS 64
++typedef struct {
++    int active;
++    uint32_t hwnd, id, thread, proc, elapse_ms;
++    uint64_t due_ns;
++} host_timer;
++static host_timer timers[MAX_TIMERS];
++static pthread_t timer_thread;
++static int timer_started;
++static uint32_t next_timer_id = 0x00008000u;
++
++static void *timer_main(void *arg)
++{
++    (void)arg;
++    for (;;) {
++        struct timespec nap = { 0, 5000000 };      /* 5 ms: finer than the 10 ms game timer */
++        nanosleep(&nap, NULL);
++        uint64_t now = void_monotonic_ns();
++        uint32_t hwnds[MAX_TIMERS], ids[MAX_TIMERS], threads[MAX_TIMERS], procs[MAX_TIMERS];
++        int n = 0;
++        pthread_mutex_lock(&user_lock);
++        for (int i = 0; i < MAX_TIMERS; ++i) {
++            host_timer *t = &timers[i];
++            if (!t->active || now < t->due_ns) continue;
++            hwnds[n] = t->hwnd; ids[n] = t->id; threads[n] = t->thread; procs[n] = t->proc; ++n;
++            if (t->elapse_ms) t->due_ns = now + (uint64_t)t->elapse_ms * 1000000ull;
++            else t->active = 0;                    /* one-shot */
++        }
++        pthread_mutex_unlock(&user_lock);
++        for (int i = 0; i < n; ++i)
++            queue_push(threads[i], hwnds[i], WM_TIMER, ids[i], procs[i]);
++    }
++    return NULL;
++}
++
++static void timer_start(void)
++{
++    if (timer_started) return;
++    timer_started = 1;
++    if (pthread_create(&timer_thread, NULL, timer_main, NULL)) {
++        timer_started = 0;
++        void_log("[user32] SetTimer: timer thread failed");
++        return;
++    }
++    pthread_detach(timer_thread);
++}
++
++WINAPI_EXPORT(U32, SetTimer, 4)
++{
++    uint32_t hwnd = ARG(0), id = ARG(1), elapse = ARG(2), proc = ARG(3);
++    window_t *w = hwnd ? find_window(hwnd) : NULL;
++    uint32_t thread = w ? w->thread : void_thread_id();
++    pthread_mutex_lock(&user_lock);
++    if (!id) {
++        id = next_timer_id++;
++        if (!id) id = next_timer_id = 0x00008000u;
++    }
++    host_timer *slot = NULL;
++    for (int i = 0; i < MAX_TIMERS; ++i) {
++        if (timers[i].active && timers[i].hwnd == hwnd && timers[i].id == id) { slot = &timers[i]; break; }
++        if (!timers[i].active && !slot) slot = &timers[i];
++    }
++    if (slot) {
++        slot->active = 1;
++        slot->hwnd = hwnd; slot->id = id; slot->thread = thread; slot->proc = proc;
++        slot->elapse_ms = elapse;
++        slot->due_ns = void_monotonic_ns() + (uint64_t)(elapse ? elapse : 1) * 1000000ull;
++    }
++    pthread_mutex_unlock(&user_lock);
++    if (!slot) { void_log("[user32] SetTimer: table full"); return 0; }
++    timer_start();
++    VLOG("[user32] SetTimer hwnd=%08X id=%X elapse=%u proc=%08X thread=%u", hwnd, id, elapse, proc, thread);
++    return id;
++}
++
++WINAPI_EXPORT(U32, KillTimer, 2)
++{
++    uint32_t hwnd = ARG(0), id = ARG(1);
++    int found = 0;
++    pthread_mutex_lock(&user_lock);
++    for (int i = 0; i < MAX_TIMERS; ++i)
++        if (timers[i].active && timers[i].hwnd == hwnd && timers[i].id == id) {
++            timers[i].active = 0; found = 1; break;
++        }
++    pthread_mutex_unlock(&user_lock);
++    VLOG("[user32] KillTimer hwnd=%08X id=%X -> %d", hwnd, id, found);
++    return (uint32_t)found;
++}
++
+ /* A second press of the same button within the double-click time (500 ms)
+  * and rectangle (4x4, SM_CXDOUBLECLK) becomes WM_xBUTTONDBLCLK for a window
+  * whose class has CS_DBLCLKS, as Windows posts it; the press after that
+@@ -373,19 +468,23 @@ uint32_t void_send_message(uint32_t hwnd, uint32_t msg, uint32_t wparam, uint32_
+ WINAPI_EXPORT(U32, SendMessageA, 4) { return send_message(ARG(0), ARG(1), ARG(2), ARG(3)); }
+ WINAPI_EXPORT(U32, SendMessageW, 4) { return send_message(ARG(0), ARG(1), ARG(2), ARG(3)); }
+ 
+-WINAPI_EXPORT(U32, DispatchMessageA, 1)
+-{
+-    uint32_t m = ARG(0);
+-    if (!MEM32(m)) return 0;
+-    return send_message(MEM32(m), MEM32(m + 4), MEM32(m + 8), MEM32(m + 12));
+-}
+-WINAPI_EXPORT(U32, DispatchMessageW, 1)
++static uint32_t dispatch_message(uint32_t m)
+ {
+-    uint32_t m = ARG(0);
+     if (!MEM32(m)) return 0;
+-    return send_message(MEM32(m), MEM32(m + 4), MEM32(m + 8), MEM32(m + 12));
++    uint32_t hwnd = MEM32(m), msg = MEM32(m + 4), wparam = MEM32(m + 8), lparam = MEM32(m + 12);
++    /* SetTimer(hwnd, id, ms, proc): the system calls proc instead of the window
++     * procedure.  The timer thread posts WM_TIMER with proc in lparam so the
++     * call happens on the owning guest thread. */
++    if (msg == WM_TIMER && lparam) {
++        uint32_t args[4] = { hwnd, msg, wparam, lparam };
++        return void_call_guest(lparam, 4, args, 1);
++    }
++    return send_message(hwnd, msg, wparam, lparam);
+ }
+ 
++WINAPI_EXPORT(U32, DispatchMessageA, 1) { return dispatch_message(ARG(0)); }
++WINAPI_EXPORT(U32, DispatchMessageW, 1) { return dispatch_message(ARG(0)); }
++
+ WINAPI_EXPORT(U32, TranslateMessage, 1)
+ {
+     uint32_t m = ARG(0), msg = MEM32(m + 4), vk = MEM32(m + 8);
