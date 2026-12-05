@@ -2,7 +2,7 @@
 
 ![Heroes V Switch — banner](docs/banner.jpg)
 
-**Русский** | [English](#english)
+**Русский** · English version below ↓
 
 Неофициальный homebrew-порт Heroes of Might and Magic V для Nintendo Switch
 (Atmosphere/hbmenu). Игровой x86-код рекомпилируется в ARM и исполняется на
