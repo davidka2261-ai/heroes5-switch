@@ -108,6 +108,17 @@ Switch-слой (`switch/`) и правки Android-хоста (`patches/`) — 
 
 ---
 
+## Скриншоты
+
+Снято на Nintendo Switch (портатив, 1280×768 → 720p). Системный оверлей в
+левом верхнем углу закрыт плашкой проекта.
+
+| | |
+|---|---|
+| ![](docs/screenshots/01-main-menu.jpg) | ![](docs/screenshots/02-adventure.jpg) |
+| ![](docs/screenshots/03-hero.jpg) | ![](docs/screenshots/04-inferno.jpg) |
+| ![](docs/screenshots/05-underground.jpg) | |
+
 ## Установка (без сборки)
 
 1. Возьмите NRO из **Releases** и положите на карту:
@@ -285,6 +296,17 @@ The Switch host layer (`switch/`) and the patches to the Android host
   native heap/ring fast paths.
 
 LAN was tested on two consoles on the same local network.
+
+### Screenshots
+
+Captured on Nintendo Switch (handheld, 1280×768 → 720p). The system overlay in
+the top-left corner is covered by the project badge.
+
+| | |
+|---|---|
+| ![](docs/screenshots/01-main-menu.jpg) | ![](docs/screenshots/02-adventure.jpg) |
+| ![](docs/screenshots/03-hero.jpg) | ![](docs/screenshots/04-inferno.jpg) |
+| ![](docs/screenshots/05-underground.jpg) | |
 
 ### Install
 
