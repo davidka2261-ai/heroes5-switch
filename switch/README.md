@@ -1,53 +1,35 @@
 # switch/ — платформенный слой и NRO
 
-Здесь будет жить Switch-версия хоста: инициализация, окно, EGL/GLES, ввод,
-звук, файловая система и точка входа вместо `android_main.c`.
-
-## Сейчас
-
-В сборке три NRO:
-
-| файл | исходник | что проверяет |
-|------|----------|----------------|
-| `heroes5.nro` | `src/main.c` | этап 0: тулчейн → NRO → консоль → SD → ввод |
-| `heroes5_diag.nro` | `diag/diag.c` | память процесса, ASLR/heap/alias-регионы, `malloc` до 3.25 ГБ, `svcMapMemory`, `virtmemFindAslr` |
-| `heroes5_gfx.nro` | `gfx/gfx.c` | EGL + GLES2 + nouveau: окно, контекст, шейдеры, `eglSwapBuffers` |
-
-`src/main.c` создаёт `sdmc:/switch/heroes5/`, читает необязательный
-`hello.txt`, пишет `hello.log`, показывает версию прошивки и выходит по `+`.
-
-`diag` пишет `sdmc:/switch/heroes5/diag.log`. Его нужно прогнать **дважды**:
-из альбома (applet-режим) и через title override (application-режим) —
-в них разный лимит памяти. `gfx` пишет `gfx.log` и не открывает консоль,
-потому что дисплеем владеет EGL.
+Switch-версия хоста: инициализация libnx, `NWindow`, EGL/GLES2, ввод
+(геймпад, сенсор, экранная клавиатура), звук, файловая система SD и точка
+входа вместо `android_main.c`.
 
 ## Сборка
 
-```powershell
-cd "E:\Проект Герои\switch"
-powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1
+Полная инструкция — в [`../README.md`](../README.md). Кратко:
+
+```bash
+python switch/generate.py
+cmake -S switch -B build/switch -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=switch/switch-toolchain.cmake \
+  -DCMAKE_BUILD_TYPE=Release -DH5_GUEST_PROFILE=OFF
+ninja -C build/switch heroes5_game
+python switch/link_ascii.py
 ```
 
-Скрипт сам задаёт `DEVKITPRO=C:\devkitPro\msys2\opt\devkitpro`, использует
-`switch-toolchain.cmake` (штатный `cmake/Switch.cmake` требует msys2-CMake)
-и собирает все три NRO в `build\switch\`.
+Готовый файл: `build/switch/heroes5_game.nro`; для карты его кладут как
+`switch/heroes5/heroes5.nro`.
 
-## Установка
+`link_ascii.py` нужен на Windows, если путь к проекту содержит не-ASCII
+символы: GNU ld не открывает такие пути, скрипт жёстко связывает объекты в
+ASCII-каталог и запускает линковку оттуда.
 
-```
-SD:/switch/heroes5/heroes5.nro
-SD:/switch/heroes5/heroes5_diag.nro
-SD:/switch/heroes5/heroes5_gfx.nro
-```
+## Что здесь лежит
 
-Запуск через hbmenu (Atmosphere). Логи пишутся на SD.
-
-## Дальше
-
-1. По `diag.log` выбрать backend гостевой памяти (фиксированная база через
-   `svcMapMemory` либо runtime-база на heap) и реализовать `memory.c`.
-2. Заменить `android_main.c` на libnx-цикл: `nwindowGetDefault`, EGL,
-   `padUpdate`, `audout`.
-3. Подключить сгенерированный код vanilla 1.6 и хост upstream; сначала без
-   порт-патчей, до главного меню.
-
+- `host/` — Switch-хост: окно/EGL, ввод, звук, память, файлы, вотчдог,
+  FSR1-апскейл, профиль, совместимость.
+- `src/main.c` — точка входа NRO.
+- `generate.py` — edition-glue и подготовка сгенерированного дерева.
+- `switch-toolchain.cmake`, `build.ps1` — сборка devkitA64 + libnx.
+- `third_party/zlib` — недостающий `inflateBack` для загрузчика ресурсов.
+- `diag/`, `gfx/`, `time/`, `tools/` — диагностические и служебные цели.
