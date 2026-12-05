@@ -1,5 +1,9 @@
 # Heroes of Might and Magic V — Nintendo Switch (NRO)
 
+![Heroes V Switch — banner](docs/banner.jpg)
+
+**Русский** | [English](#english)
+
 Неофициальный homebrew-порт Heroes of Might and Magic V для Nintendo Switch
 (Atmosphere/hbmenu). Игровой x86-код рекомпилируется в ARM и исполняется на
 приставке; рендер идёт через OpenGL ES (Mesa), ввод — геймпад, сенсор и
@@ -26,7 +30,7 @@ NRO — это результат рекомпиляции. Чтобы игра 
 Steam). Вы добавляете её файлы в `switch/heroes5/` по инструкции ниже.
 
 Проект **некоммерческий**. Код порта распространяется по **GPLv3** (как и
-исходный Android-порт). Права на игру, её данные, executables и DLL
+исходный Android-порт). Права на игру, её данные, исполняемые файлы и DLL
 принадлежат Ubisoft/Nival. Не выкладывайте файлы игры в публичный доступ.
 
 ---
@@ -47,6 +51,8 @@ Steam). Вы добавляете её файлы в `switch/heroes5/` по ин
 Switch-слой (`switch/`) и правки Android-хоста (`patches/`) — наша работа.
 Они не входят в upstream и лежат здесь отдельно.
 
+![How it fits together](docs/architecture.jpg)
+
 ---
 
 ## Что изменено и добавлено
@@ -61,7 +67,7 @@ Switch-слой (`switch/`) и правки Android-хоста (`patches/`) — 
   портатив 1280×768 → 720p, док 1280×768 → 1080p.
 - Watchdog: при остановке Present пишет в лог текущую гостевую функцию,
   последние входы и список гостевых потоков.
-- Аккуратные пути `userdata/` (сейвы, профили, эмуляция CD), `env.cfg`.
+- Отдельные пути `userdata/` (сейвы, профили, эмуляция CD) и `env.cfg`.
 
 ### Ввод
 
@@ -221,3 +227,150 @@ python switch/link_ascii.py     # нужен на Windows с не-ASCII путё
 
 - Релизы: `https://github.com/davidka2261-ai/heroes5-switch/releases`
 - Исходный Android-порт: `https://github.com/phys-winner/pc_decomp_homm5`
+
+---
+
+## English
+
+**An unofficial, non-commercial homebrew port of Heroes of Might and Magic V
+for Nintendo Switch.** The original x86 game code is statically recompiled to
+ARM and runs natively on the console; rendering goes through OpenGL ES (Mesa),
+input through the gamepad, touch screen and the system software keyboard.
+
+This is a **source-available fan project**, not a game distribution. The port
+code is **GPLv3**; the game and its assets belong to Ubisoft / Nival.
+
+### No game assets
+
+The repository and the release **do not contain**:
+
+- `data.pak`, `sound.pak`, music, videos, maps or textures;
+- `H5_Game.exe` or the DLLs from `lifted/`;
+- saves or profiles.
+
+You must own a legal copy of Heroes of Might and Magic V 1.6 (1C / GOG /
+Steam) and provide your own `game/`, `lifted/` and `userdata/` files. The NRO
+is a recompiled build, not a redistribution of the original assets.
+
+### Based on
+
+[`phys-winner/pc_decomp_homm5`](https://github.com/phys-winner/pc_decomp_homm5)
+0.9.1-dev, commit `ccaddd9` (GPLv3): the x86→C recompiler, Win32 compatibility
+host, Direct3D 9→OpenGL ES bridge, edition glue and analysis tools.
+
+The Switch host layer (`switch/`) and the patches to the Android host
+(`patches/`) are this project's work.
+
+### What changed
+
+- **Switch host:** libnx applet loop, `NWindow`, EGL/GLES2, `padUpdate`, touch
+  screen, `audout`, SD card, NRO packaging with devkitA64.
+- **Rendering:** dedicated present thread, FSR1 upscale — 1280×768 in handheld
+  (720p output), 1280×768→1080p in docked mode.
+- **Input:** gamepad (`A`, `R`, sticks, `ZL/ZR`, `L`, `Minus`, `B/Plus`, `X`,
+  `Y`), touch v2 (tap, double tap, long press, two-finger camera, pinch zoom).
+  The touch model is inspired by the Heroes III Switch port (VCMI) and adapted
+  to the HoMM5 UI.
+- **On-screen keyboard:** press **L3** (left stick click) on a text field to
+  open the system `swkbd`; the text is delivered to the game's edit control
+  through the existing text queue. Nothing is prefilled.
+- **LAN:** fixed the `sockaddr_in` layout difference between the Windows guest
+  and libnx/newlib BSD (`sin_family` at offset 0 vs `sin_len` at offset 0).
+  Without it, `bind`/`connect`/`sendto` rejected a valid `0.0.0.0:8889` and the
+  LAN screen hung. Added directed broadcast, subnet sweep, peer echo and
+  optional VPN peers. Ports: UDP **8888** (game), UDP **8889** (LAN matchmaker).
+- **Timers:** real `SetTimer`/`KillTimer` with `WM_TIMER` posted to the owning
+  guest thread's queue.
+- **Stability/performance:** watchdog, short log (`VOID_LOG=1`), PGO/LTO,
+  native heap/ring fast paths.
+
+LAN was tested on two consoles on the same local network.
+
+### Install
+
+1. Copy from the release:
+
+   ```text
+   sdmc:/switch/heroes5/heroes5.nro
+   sdmc:/switch/heroes5/env.cfg
+   ```
+
+2. Add your own game files:
+
+   ```text
+   sdmc:/switch/heroes5/game/      Bin, Data, DataLS, music, Video,
+                                   hwcursors, profiles, splash.bmp
+   sdmc:/switch/heroes5/lifted/    H5_Game.exe, fmod.dll, granny2.dll,
+                                   libcurl.dll, msvcp71.dll, msvcr71.dll,
+                                   UbiStats.dll, zlib1.dll, zlibwapi.dll
+   sdmc:/switch/heroes5/userdata/  drive_c/setup.inx, profiles, saves
+   ```
+
+3. Launch from hbmenu: `hbmenu -> Heroes V`. The first start is slow: the game
+   reads `data.pak` (>1 GB), so a black screen or splash can stay for tens of
+   seconds.
+
+### Controls
+
+```text
+A ................ left click
+R (short) ........ right click
+R + right stick .. camera
+Left stick ....... cursor / camera movement
+ZL / ZR .......... zoom out / in
+L ................ Shift (split an army stack)
+L3 ............... on-screen keyboard for a text field
+Minus ............ quicksave (F5) / skip a movie
+B or Plus ........ Escape
+X ................ Enter
+Y ................ inventory
+```
+
+Touch: tap = click, second tap = move, double tap = open, long press = info,
+two fingers = camera; drag/pinch for scroll/zoom.
+
+### LAN
+
+1. Both consoles on the same router (not a guest Wi-Fi, AP isolation off).
+2. Host: `Multiplayer -> LAN -> Create game`.
+3. Join: `Multiplayer -> LAN -> select the game -> connect`.
+4. Both must use the same build.
+
+If the second console does not see the game: check the subnet, AP isolation,
+UDP broadcast on the router, and restart both games. The in-game “Internet”
+button is the old Ubi.com service, which is dead — use LAN.
+
+### Build from source
+
+Prerequisites: devkitPro (devkitA64, libnx, switch-dev), CMake, Ninja,
+Python 3, and your legally owned HoMM5 1.6 input files (see the upstream
+readme). The build generates ~1370 C files and needs several GB of disk.
+
+```bash
+git clone https://github.com/phys-winner/pc_decomp_homm5.git upstream/pc_decomp_homm5
+git -C upstream/pc_decomp_homm5 checkout ccaddd9
+git -C upstream/pc_decomp_homm5 apply ../patches/0001-android-host-switch.patch
+
+python switch/generate.py
+cmake -S switch -B build/switch -G Ninja \
+  -DCMAKE_TOOLCHAIN_FILE=switch/switch-toolchain.cmake \
+  -DCMAKE_BUILD_TYPE=Release -DH5_GUEST_PROFILE=OFF
+ninja -C build/switch heroes5_game
+python switch/link_ascii.py
+```
+
+The result is `build/switch/heroes5_game.nro`; copy it as
+`switch/heroes5/heroes5.nro`. Generated code produced from the original
+executables is local and must not be published.
+
+### License and credits
+
+- Port code and patches: **GNU GPL v3** (see `LICENSE`), matching the upstream
+  Android port.
+- Heroes of Might and Magic V, its data, executables and DLLs: Ubisoft / Nival.
+  They are not included.
+- Non-commercial project; not affiliated with Ubisoft or Nival.
+
+Credits: `phys-winner/pc_decomp_homm5`, devkitPro/devkitA64/libnx, Mesa
+(nouveau/NV120), MojoShader, zlib, AMD FSR1, VCMI / Heroes III Switch (touch
+model), Nival / Ubisoft (original game).

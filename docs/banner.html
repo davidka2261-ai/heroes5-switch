@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #f4e7c3;
+    background:
+      radial-gradient(900px 420px at 18% 8%, rgba(196, 148, 58, .28), transparent 65%),
+      radial-gradient(700px 500px at 92% 96%, rgba(74, 120, 170, .22), transparent 62%),
+      linear-gradient(135deg, #0b0f15 0%, #121a24 48%, #0a0d12 100%);
+    position: relative;
+  }
+  body::before {
+    content: "";
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 78%);
+  }
+  body::after {
+    content: "";
+    position: absolute; left: 0; right: 0; bottom: 0; height: 6px;
+    background: linear-gradient(90deg, #7c5a1e, #e0b75a, #7c5a1e);
+    opacity: .9;
+  }
+  .wrap { position: relative; z-index: 2; padding: 58px 72px 50px; height: 100%; display: flex; flex-direction: column; }
+  .eyebrow { font-size: 17px; letter-spacing: .34em; text-transform: uppercase; color: #c9a75a; font-weight: 600; }
+  .rule { width: 92px; height: 2px; background: linear-gradient(90deg, #e0b75a, transparent); margin: 16px 0 22px; }
+  h1 {
+    margin: 0; font-family: Georgia, "Times New Roman", serif; font-weight: 700;
+    font-size: 66px; line-height: 1.02; letter-spacing: .01em;
+    background: linear-gradient(180deg, #fff3cf 0%, #e6c477 55%, #b8892f 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    text-shadow: 0 10px 40px rgba(0,0,0,.35);
+    max-width: 980px;
+  }
+  h1 span { display: block; font-size: 44px; letter-spacing: .08em; margin-top: 10px; color: transparent; }
+  .sub { margin-top: 22px; font-size: 24px; color: #b9c6d6; font-weight: 300; letter-spacing: .02em; }
+  .sub b { color: #f4e7c3; font-weight: 600; }
+  .badges { display: flex; gap: 12px; margin-top: 30px; flex-wrap: wrap; }
+  .badge {
+    border: 1px solid rgba(224,183,90,.45); background: rgba(224,183,90,.08);
+    color: #efd9a4; border-radius: 999px; padding: 10px 18px; font-size: 16px;
+    letter-spacing: .03em; font-weight: 600;
+  }
+  .badge.blue { border-color: rgba(118,170,220,.45); background: rgba(118,170,220,.08); color: #cfe3f7; }
+  .foot { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; }
+  .foot .note { font-size: 15px; color: #8f9dad; max-width: 760px; line-height: 1.45; }
+  .foot .mark { font-family: Georgia, serif; font-size: 15px; color: #c9a75a; letter-spacing: .18em; text-transform: uppercase; white-space: nowrap; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="eyebrow">Nintendo Switch · Homebrew</div>
+    <div class="rule"></div>
+    <h1>Heroes of Might<br>and Magic V<span>Switch Edition</span></h1>
+    <div class="sub">x86 → ARM recompilation · <b>OpenGL ES</b> · <b>LAN multiplayer</b> · <b>on-screen keyboard</b></div>
+    <div class="badges">
+      <div class="badge">GPLv3 code</div>
+      <div class="badge">No game assets</div>
+      <div class="badge blue">UDP 8888 / 8889</div>
+      <div class="badge blue">L3 keyboard</div>
+    </div>
+    <div class="foot">
+      <div class="note">Unofficial, non-commercial fan port built on the Android project
+        <b>phys-winner/pc_decomp_homm5</b>. Bring your own legally owned
+        HoMM5 1.6 files — the release contains no game data.</div>
+      <div class="mark">heroes5-switch</div>
+    </div>
+  </div>
+</body>
+</html>

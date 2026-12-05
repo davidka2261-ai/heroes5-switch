@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1280px; height: 720px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #e9eef5;
+    background:
+      radial-gradient(700px 360px at 12% 0%, rgba(196,148,58,.16), transparent 65%),
+      radial-gradient(700px 500px at 100% 100%, rgba(74,120,170,.16), transparent 60%),
+      #0b0f15;
+    padding: 46px 54px;
+    position: relative;
+  }
+  body::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px;
+    background: linear-gradient(90deg, #7c5a1e, #e0b75a, #7c5a1e); }
+  h1 { margin: 0; font-family: Georgia, serif; font-size: 34px; color: #f6e8c6; letter-spacing: .01em; }
+  .lead { margin: 8px 0 30px; color: #9fb0c3; font-size: 16px; }
+  .flow { display: flex; align-items: stretch; gap: 0; }
+  .card {
+    flex: 1 1 0; min-width: 0; border-radius: 16px; padding: 18px 16px;
+    background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.02));
+    border: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 14px 40px rgba(0,0,0,.22);
+  }
+  .card h2 { margin: 0 0 6px; font-size: 18px; color: #f3e5c4; line-height: 1.2; }
+  .card .tag { display: inline-block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+    color: #c9a75a; margin-bottom: 10px; font-weight: 700; }
+  .card p { margin: 0; font-size: 13.5px; line-height: 1.45; color: #aebccd; }
+  .card ul { margin: 8px 0 0; padding-left: 16px; font-size: 13px; line-height: 1.5; color: #aebccd; }
+  .card li { margin: 2px 0; }
+  .arrow { flex: 0 0 38px; display: flex; align-items: center; justify-content: center; color: #c9a75a; font-size: 24px; }
+  .source { border-color: rgba(214,96,96,.45); background: linear-gradient(180deg, rgba(214,96,96,.09), rgba(214,96,96,.03)); }
+  .source .tag { color: #e59a9a; }
+  .nro { border-color: rgba(118,170,220,.55); background: linear-gradient(180deg, rgba(118,170,220,.12), rgba(118,170,220,.04)); }
+  .nro .tag { color: #9cc7ef; }
+  .pipeline { margin-top: 28px; border: 1px dashed rgba(255,255,255,.18); border-radius: 14px; padding: 16px 18px; }
+  .pipeline h3 { margin: 0 0 12px; font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: #c9a75a; }
+  .steps { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .step { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); border-radius: 8px;
+    padding: 8px 12px; font-size: 13px; color: #d6e1ee; }
+  .step b { color: #f3e5c4; font-weight: 600; }
+  .sep { color: #c9a75a; font-size: 18px; }
+  .bottom { display: flex; gap: 14px; margin-top: 24px; }
+  .note { flex: 1; border-left: 3px solid #c9a75a; padding: 10px 14px; background: rgba(201,167,90,.07);
+    border-radius: 0 10px 10px 0; font-size: 13.5px; line-height: 1.5; color: #b9c6d6; }
+  .note b { color: #f3e5c4; }
+  .note.red { border-left-color: #d66060; background: rgba(214,96,96,.07); }
+  .small { font-size: 12px; color: #8293a6; margin-top: 18px; }
+</style>
+</head>
+<body>
+  <h1>How it fits together</h1>
+  <div class="lead">The Switch port is a host layer on top of the Android recompilation project. No original game files are shipped.</div>
+
+  <div class="flow">
+    <div class="card source">
+      <div class="tag">Your files · not included</div>
+      <h2>HoMM5 1.6 install</h2>
+      <p>Legally owned game data:</p>
+      <ul>
+        <li><b>game/</b> — Bin, Data, DataLS, music, video</li>
+        <li><b>lifted/</b> — H5_Game.exe + 8 DLL</li>
+        <li><b>userdata/</b> — setup.inx, profiles, saves</li>
+      </ul>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card">
+      <div class="tag">Upstream · GPLv3</div>
+      <h2>pc_decomp_homm5</h2>
+      <p><b>phys-winner/pc_decomp_homm5</b> 0.9.1-dev, commit <b>ccaddd9</b>.</p>
+      <ul>
+        <li>x86 → C static recompilation</li>
+        <li>Win32 compatibility host</li>
+        <li>Direct3D 9 → OpenGL ES</li>
+      </ul>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card">
+      <div class="tag">This repository</div>
+      <h2>Switch host layer</h2>
+      <p><b>switch/</b> + <b>patches/</b>: libnx, EGL/GLES, render thread, FSR1.</p>
+      <ul>
+        <li>gamepad, touch v2, L3 keyboard</li>
+        <li>LAN: 8888/8889, broadcast, sweep</li>
+        <li>SetTimer/KillTimer, watchdog</li>
+      </ul>
+    </div>
+    <div class="arrow">→</div>
+    <div class="card nro">
+      <div class="tag">Release asset</div>
+      <h2>heroes5.nro</h2>
+      <p>Drop-in NRO for hbmenu.</p>
+      <ul>
+        <li>125.7 MB</li>
+        <li>GPLv3 code, no game assets</li>
+        <li>Add your own game/ + lifted/</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="pipeline">
+    <h3>Build pipeline</h3>
+    <div class="steps">
+      <div class="step"><b>switch/generate.py</b> — edition glue</div>
+      <div class="sep">→</div>
+      <div class="step"><b>CMake + Ninja</b> — devkitA64 / libnx</div>
+      <div class="sep">→</div>
+      <div class="step"><b>link_ascii.py</b> — link + elf2nro</div>
+      <div class="sep">→</div>
+      <div class="step"><b>heroes5.nro</b></div>
+    </div>
+  </div>
+
+  <div class="bottom">
+    <div class="note red"><b>No game files:</b> the release does not contain data.pak, H5_Game.exe, DLLs, music, videos, maps or saves.</div>
+    <div class="note"><b>Non-commercial fan project.</b> Port code is GPLv3; the game and its assets belong to Ubisoft / Nival.</div>
+  </div>
+  <div class="small">Project: github.com/davidka2261-ai/heroes5-switch · Based on github.com/phys-winner/pc_decomp_homm5</div>
+</body>
+</html>
