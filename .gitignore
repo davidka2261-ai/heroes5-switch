@@ -1,0 +1,5 @@
+release/
+*.nro
+*.7z
+__pycache__/
+build/
