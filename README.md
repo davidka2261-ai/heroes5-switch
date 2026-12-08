@@ -4,6 +4,11 @@
 
 **Русский** · English version below ↓
 
+> **Важно:** сборка предназначена для **Heroes of Might and Magic V 1.6 от 1С
+> (RU)**. Steam, GOG и другие ревизии/локализации **не поддерживаются**: NRO
+> собран под конкретные `H5_Game.exe` и DLL. Для другой версии нужен отдельный
+> NRO.
+
 Неофициальный homebrew-порт Heroes of Might and Magic V для Nintendo Switch
 (Atmosphere/hbmenu). Игровой x86-код рекомпилируется в ARM и исполняется на
 приставке; рендер идёт через OpenGL ES (Mesa), ввод — геймпад, сенсор и
@@ -148,6 +153,19 @@ Switch-слой (`switch/`) и правки Android-хоста (`patches/`) — 
    (чтение `data.pak` > 1 ГБ) — чёрный экран/заставка могут висеть десятки
    секунд, это нормально.
 
+### Установка через NSP-форвардер
+
+В релизе есть `heroes5-forwarder.nsp` — маленький ярлык, который запускает
+`sdmc:/switch/heroes5/heroes5.nro` из главного меню.
+
+1. Скопируйте NRO и файлы игры на карту как обычно.
+2. Установите `heroes5-forwarder.nsp` через Goldleaf/Tinfoil/Awoo.
+3. Запускайте «Heroes V Switch» из главного меню.
+
+Нужны сигнатуры/`sigpatches` для Atmosphere. Форвардер не содержит файлов
+игры. **Предупреждение:** установка forwarder-NSP и выход в онлайн могут
+привести к бану консоли; используйте на свой риск, лучше офлайн.
+
 ### Управление (кратко)
 
 ```text
@@ -248,6 +266,11 @@ for Nintendo Switch.** The original x86 game code is statically recompiled to
 ARM and runs natively on the console; rendering goes through OpenGL ES (Mesa),
 input through the gamepad, touch screen and the system software keyboard.
 
+> **Important:** this build targets **Heroes of Might and Magic V 1.6 by 1C
+> (Russian)**. Steam, GOG and other revisions/localizations are **not
+> supported**: the NRO is bound to specific `H5_Game.exe` and DLL files. A
+> different revision needs a separate NRO.
+
 This is a **source-available fan project**, not a game distribution. The port
 code is **GPLv3**; the game and its assets belong to Ubisoft / Nival.
 
@@ -331,6 +354,19 @@ the top-left corner is covered by the project badge.
 3. Launch from hbmenu: `hbmenu -> Heroes V`. The first start is slow: the game
    reads `data.pak` (>1 GB), so a black screen or splash can stay for tens of
    seconds.
+
+### NSP forwarder
+
+The release includes `heroes5-forwarder.nsp`, a tiny home-menu shortcut that
+launches `sdmc:/switch/heroes5/heroes5.nro`.
+
+1. Keep the NRO and game files on the SD card as usual.
+2. Install `heroes5-forwarder.nsp` with Goldleaf/Tinfoil/Awoo.
+3. Launch “Heroes V Switch” from the home menu.
+
+Requires Atmosphere signature patches (`sigpatches`). The forwarder contains no
+game files. **Warning:** installing forwarder NSPs and going online can lead to
+a console ban; use at your own risk, preferably offline.
 
 ### Controls
 
